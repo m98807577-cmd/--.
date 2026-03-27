@@ -1,0 +1,231 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Student Dashboard - ระบบส่งงานนักเรียน</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.1/font/bootstrap-icons.css">
+    <link href="https://fonts.googleapis.com/css2?family=Kanit:wght@300;400;500&display=swap" rel="stylesheet">
+    <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
+    <style>
+        body { font-family: 'Kanit', sans-serif; background-color: #f0f2f5; margin: 0; }
+        .sidebar { width: 260px; height: 100vh; background: #1a252f; color: white; position: fixed; padding-top: 20px; z-index: 1000; }
+        .sidebar-link { padding: 15px 25px; display: block; color: #adb5bd; text-decoration: none; transition: 0.3s; cursor: pointer; border-left: 4px solid transparent; }
+        .sidebar-link:hover, .sidebar-link.active { background: #2c3e50; color: white; border-left-color: #2dce89; }
+        .main-content { margin-left: 260px; padding: 40px; min-height: 100vh; }
+        .card { border: none; border-radius: 15px; box-shadow: 0 4px 20px rgba(0,0,0,0.05); margin-bottom: 20px; }
+        .content-section { display: none; }
+        .content-section.active { display: block; animation: fadeIn 0.3s; }
+        .grade-badge { font-size: 3.5rem; font-weight: bold; color: #2dce89; text-shadow: 2px 2px 4px rgba(0,0,0,0.1); }
+        @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+        @media (max-width: 768px) { .sidebar { width: 100%; height: auto; position: relative; } .main-content { margin-left: 0; padding: 20px; } }
+    </style>
+</head>
+<body>
+
+<div class="sidebar">
+    <div class="px-4 mb-4">
+        <h4 class="fw-bold text-success"><i class="bi bi-person-badge-fill me-2"></i>Student Area</h4>
+        <p class="small text-muted" id="studentDisplay">กำลังโหลด...</p>
+    </div>
+    <a class="sidebar-link active" onclick="showSection('myAssignments', this)"><i class="bi bi-journal-text me-2"></i> งานที่ครูสั่ง</a>
+    <a class="sidebar-link" onclick="showSection('myScores', this)"><i class="bi bi-star-fill me-2"></i> คะแนนงานที่ส่ง</a>
+    <a class="sidebar-link" onclick="showSection('totalReport', this)"><i class="bi bi-file-earmark-bar-graph me-2"></i> เกรดและคะแนนรวม</a>
+    <hr class="mx-3 opacity-25">
+    <a href="index.html" class="sidebar-link text-danger" onclick="localStorage.removeItem('currentUser')">
+        <i class="bi bi-box-arrow-left me-2"></i> ออกจากระบบ
+    </a>
+</div>
+
+<div class="main-content">
+    <div id="myAssignments" class="content-section active">
+        <h3 class="fw-bold mb-4">งานที่ได้รับมอบหมาย</h3>
+        <div id="taskListContainer" class="row">
+            <div class="text-center p-5 text-muted">กำลังโหลดงานจากระบบ Cloud...</div>
+        </div>
+    </div>
+
+    <div id="myScores" class="content-section">
+        <h3 class="fw-bold mb-4">สถานะการส่งงานและคะแนน</h3>
+        <div class="card p-4 text-dark">
+            <div class="table-responsive">
+                <table class="table align-middle">
+                    <thead class="table-light">
+                        <tr><th>ชื่องาน</th><th>วันที่ส่ง</th><th>สถานะ</th><th class="text-center">คะแนน</th></tr>
+                    </thead>
+                    <tbody id="scoreDetailBody"></tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <div id="totalReport" class="content-section">
+        <h3 class="fw-bold mb-4 text-dark">สรุปผลการเรียน</h3>
+        <div class="row g-4 text-dark">
+            <div class="col-md-7">
+                <div class="card p-4 h-100">
+                    <h5 class="fw-bold mb-3">รายละเอียดคะแนน (อัปเดตจาก Cloud)</h5>
+                    <div class="list-group list-group-flush">
+                        <div class="list-group-item d-flex justify-content-between py-3">คะแนนเก็บ (60) <span id="keepScore" class="fw-bold text-primary">0</span></div>
+                        <div class="list-group-item d-flex justify-content-between py-3">กลางภาค (20) <span id="midScore" class="fw-bold text-primary">0</span></div>
+                        <div class="list-group-item d-flex justify-content-between py-3">ปลายภาค (20) <span id="finalScore" class="fw-bold text-primary">0</span></div>
+                        <div class="list-group-item d-flex justify-content-between py-3 bg-light fw-bold fs-5">คะแนนรวม (100) <span id="totalScore" class="text-success">0</span></div>
+                    </div>
+                </div>
+            </div>
+            <div class="col-md-5 text-center">
+                <div class="card p-4 h-100 d-flex flex-column justify-content-center align-items-center">
+                    <h5 class="fw-bold">เกรดที่ได้</h5>
+                    <div class="grade-badge" id="gradeDisplay">?</div>
+                    <p class="text-muted mt-2" id="gradeText"></p>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+    const scriptURL = 'https://script.google.com/macros/s/AKfycbzeeADqt6MAgRrv6ebkmKvfmQXyPOqDewRPLxyjRbGq_FNEHb1nQa71ZFpnki94DNbMcg/exec';
+
+    function showSection(id, element) {
+        document.querySelectorAll('.content-section').forEach(s => s.classList.remove('active'));
+        document.querySelectorAll('.sidebar-link').forEach(l => l.classList.remove('active'));
+        document.getElementById(id).classList.add('active');
+        element.classList.add('active');
+        if(id === 'myAssignments') loadStudentTasks();
+        if(id === 'myScores') loadMyScores();
+        if(id === 'totalReport') syncMyScoreFromCloud();
+    }
+
+    // โหลดงานสดจาก Cloud
+    async function loadStudentTasks() {
+        const container = document.getElementById('taskListContainer');
+        const user = JSON.parse(localStorage.getItem('currentUser'));
+        if (!container || !user) return;
+
+        try {
+            const res = await fetch(scriptURL);
+            const data = await res.json();
+            const subs = data.submissions || [];
+            const tasks = data.tasks || [];
+
+            container.innerHTML = tasks.reverse().map(t => {
+                const isSub = subs.some(s => s.taskTitle === t.title && s.username === user.username);
+                return `
+                    <div class="col-md-6 mb-3 text-dark text-start">
+                        <div class="card p-4 h-100 border-start ${isSub ? 'border-primary' : 'border-success'} border-4 shadow-sm">
+                            <div class="d-flex justify-content-between align-items-start mb-2">
+                                <h5 class="fw-bold text-dark mb-0">${t.title} ${isSub ? '<span class="badge bg-primary-subtle text-primary" style="font-size: 0.7rem;">ส่งแล้ว</span>' : ''}</h5>
+                            </div>
+                            <p class="text-secondary small mb-3">${t.detail || '-'}</p>
+                            <div class="d-flex justify-content-between align-items-center mt-auto">
+                                <small class="text-muted"><i class="bi bi-calendar-check me-1"></i> ${t.date || '-'}</small>
+                                <button class="btn ${isSub ? 'btn-outline-primary' : 'btn-success'} btn-sm px-4 rounded-pill" 
+                                        data-title="${t.title}" onclick="submitWork(this)"> 
+                                    <i class="bi ${isSub ? 'bi-check2-all' : 'bi-send-fill'} me-1"></i> ${isSub ? 'ส่งเพิ่ม' : 'ส่งงาน'}
+                                </button>
+                            </div>
+                        </div>
+                    </div>`;
+            }).join('') || '<p class="text-center p-5">ไม่มีงานในขณะนี้</p>';
+        } catch (e) { container.innerHTML = "Error connecting to Cloud."; }
+    }
+
+    async function submitWork(btn) {
+    const title = btn.getAttribute('data-title'); // ดึงชื่อจากปุ่ม
+    const { value: file } = await Swal.fire({
+        title: `ส่งงาน: ${title}`,
+        input: 'file',
+        inputAttributes: { 'accept': 'image/*', 'aria-label': 'เลือกภาพงาน' },
+        showCancelButton: true,
+        confirmButtonText: 'อัปโหลดและส่งงาน'
+    });
+
+    if (file) {
+        const reader = new FileReader();
+        Swal.fire({ title: 'กำลังนำส่งงาน...', allowOutsideClick: false, didOpen: () => Swal.showLoading() });
+        
+        reader.onload = async (e) => {
+            const user = JSON.parse(localStorage.getItem('currentUser'));
+            
+            // เตรียมข้อมูลส่งแบบ Form Data (เสถียรที่สุดสำหรับ Apps Script)
+            const formData = new URLSearchParams();
+            formData.append('action', 'submitWork');
+            formData.append('username', user.username);
+            formData.append('studentName', `${user.fname} ${user.lname}`);
+            formData.append('grade', user.grade);
+            formData.append('taskTitle', title);
+            formData.append('fileData', e.target.result); // ข้อมูลรูปภาพ
+            formData.append('submitDate', new Date().toLocaleString('th-TH'));
+
+            try {
+                await fetch(scriptURL, {
+                    method: 'POST',
+                    mode: 'no-cors', // บังคับส่งแบบข้ามโดเมน
+                    body: formData.toString(),
+                    headers: { 'Content-Type': 'application/x-www-form-urlencoded' }
+                });
+
+                // แจ้งเตือนสำเร็จ
+                await Swal.fire('สำเร็จ!', 'งานส่งถึงระบบครูแล้ว', 'success');
+                loadStudentTasks(); // รีโหลดสถานะงานบนหน้าจอ
+            } catch (error) {
+                console.error("Submit Error:", error);
+                Swal.fire('ผิดพลาด', 'ส่งงานไม่สำเร็จ กรุณาลองใหม่', 'error');
+            }
+        };
+        reader.readAsDataURL(file);
+    }
+}
+
+    // ประวัติการส่งงาน
+    async function loadMyScores() {
+        const body = document.getElementById('scoreDetailBody');
+        const user = JSON.parse(localStorage.getItem('currentUser'));
+        try {
+            const res = await fetch(scriptURL);
+            const data = await res.json();
+            const myWorks = (data.submissions || []).filter(s => s.username === user.username).reverse();
+            body.innerHTML = myWorks.map(s => `
+                <tr>
+                    <td><div class="fw-bold">${s.taskTitle}</div></td>
+                    <td>${s.submitDate}</td>
+                    <td><span class="badge ${s.status === 'ตรวจแล้ว' ? 'bg-success' : 'bg-warning text-dark'}">${s.status}</span></td>
+                    <td class="text-center fw-bold text-primary">${s.status === 'ตรวจแล้ว' ? s.score : '-'}</td>
+                </tr>`).join('') || '<tr><td colspan="4" class="text-center">ไม่มีประวัติการส่ง</td></tr>';
+        } catch(e) {}
+    }
+
+    // คะแนนรวมและเกรด
+    async function syncMyScoreFromCloud() {
+        const user = JSON.parse(localStorage.getItem('currentUser'));
+        try {
+            const res = await fetch(scriptURL);
+            const data = await res.json();
+            const me = (data.students || []).find(s => s.username === user.username);
+            if (me) {
+                const total = (parseFloat(me.keep)||0) + (parseFloat(me.mid)||0) + (parseFloat(me.final)||0);
+                document.getElementById('keepScore').innerText = me.keep || 0;
+                document.getElementById('midScore').innerText = me.mid || 0;
+                document.getElementById('finalScore').innerText = me.final || 0;
+                document.getElementById('totalScore').innerText = total;
+                
+                let grade = total >= 80 ? "4" : total >= 70 ? "3" : total >= 60 ? "2" : total >= 50 ? "1" : "0";
+                document.getElementById('gradeDisplay').innerText = grade;
+                document.getElementById('gradeText').innerText = total >= 50 ? "ยินดีด้วย คุณสอบผ่าน!" : "พยายามอีกนิดนะ";
+            }
+        } catch(e) {}
+    }
+
+    window.onload = function() {
+        const user = JSON.parse(localStorage.getItem('currentUser'));
+        if (!user) window.location.href = 'index.html';
+        else {
+            document.getElementById('studentDisplay').innerText = `นักเรียน: ${user.fname} ${user.lname} (ห้อง ${user.grade})`;
+            loadStudentTasks();
+        }
+    };
+</script>
+</body>
+</html>
